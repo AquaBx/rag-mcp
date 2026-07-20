@@ -1,6 +1,7 @@
 import { Manifold } from '@kanaries/ml';
-import { db, embedDocument, embedQuery } from "$lib/controllers";
+import { db } from "$lib/controllers";
 import { z } from 'zod';
+import { embedding } from './Embedding';
 
 export const MemorySchema = z.object({
     id: z.number(),
@@ -13,10 +14,10 @@ export type Memory = z.infer<typeof MemorySchema>;
 
 export class MemoryController {
     static async search(query: string, count: number = 1): Promise<(Memory)[]> {
-        const embedding = await embedQuery(query)
+        const embeddings = await embedding.embedQuery(query)
 
         const req = await db.prepare(`SELECT id, content, title, vector_distance_cos(embedding, vector8(?)) AS distance FROM memories WHERE embedding IS NOT NULL ORDER BY distance ASC LIMIT ?;`)
-        return await req.all(JSON.stringify(embedding), count)
+        return await req.all(JSON.stringify(embeddings), count)
     }
 
     static async getById(id: number): Promise<Memory | undefined> {
@@ -30,10 +31,10 @@ export class MemoryController {
     }
 
     static async update(id: number, title: string, content: string) {
-        const embedding = await embedDocument(title, content)
+        const embeddings = await embedding.embedDocument(title, content)
 
         const req = await db.prepare(`UPDATE memories SET title = ?, content = ?, embedding = vector8(?) WHERE id = ?`)
-        const resp = await req.run(title, content, JSON.stringify(embedding), id)
+        const resp = await req.run(title, content, JSON.stringify(embeddings), id)
     }
 
     static async tsne() {
@@ -68,10 +69,10 @@ export class MemoryController {
     }
 
     static async create(title: string, content: string): Promise<number> {
-        const embedding = await embedDocument(title, content)
+        const embeddings = await embedding.embedDocument(title, content)
 
         const req = await db.prepare(`INSERT INTO memories (title, content, embedding) VALUES (?, ?, vector8(?))`)
-        const resp = await req.run(title, content, JSON.stringify(embedding))
+        const resp = await req.run(title, content, JSON.stringify(embeddings))
         const id = resp.lastInsertRowid
 
         return id;
